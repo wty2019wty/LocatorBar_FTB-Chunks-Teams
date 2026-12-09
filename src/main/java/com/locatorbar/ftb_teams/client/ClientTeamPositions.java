@@ -7,6 +7,7 @@ import dev.ftb.mods.ftbteams.api.Team;
 import dev.ftb.mods.ftbteams.api.client.ClientTeamManager;
 import dev.ftb.mods.ftbteams.api.client.KnownClientPlayer;
 import dev.ftb.mods.ftbteams.api.property.TeamProperties;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -26,6 +27,8 @@ import java.util.UUID;
  *     <li>FTB Chunks 客户端长距离追踪数据 —— 可以覆盖更远距离，但坐标是方块级精度。</li>
  * </ol>
  * 队伍过滤使用 FTB Teams 客户端已经同步的 {@link ClientTeamManager}。
+ * 最大距离过滤以当前视角（主相机 {@link Camera}）为原点，与渲染时的方位、距离计算保持一致，
+ * 因此自由视角飞离玩家本体后，定位条显示的仍是视角与目标之间的距离。
  */
 public final class ClientTeamPositions {
     private static List<TrackedPlayer> players = List.of();
@@ -70,6 +73,19 @@ public final class ClientTeamPositions {
                 ? Double.MAX_VALUE
                 : configuredRange * configuredRange;
 
+        // 最大距离以当前视角（主相机）为原点计算；相机尚未初始化时回退到玩家实体位置，
+        // 避免自由视角下相机离开玩家本体后，范围过滤与界面显示的距离不一致
+        double viewX = minecraft.player.getX();
+        double viewEyeY = minecraft.player.getEyeY();
+        double viewZ = minecraft.player.getZ();
+        Camera camera = minecraft.gameRenderer != null ? minecraft.gameRenderer.getMainCamera() : null;
+        if (camera != null && camera.isInitialized()) {
+            Vec3 cameraPosition = camera.getPosition();
+            viewX = cameraPosition.x;
+            viewEyeY = cameraPosition.y;
+            viewZ = cameraPosition.z;
+        }
+
         Map<UUID, TrackedPlayer> found = new LinkedHashMap<>();
         // 本 tick 的隐藏名单只解析一次，避免每个玩家都重复读取配置
         PlayerFilter.Filter hiddenFilter = PlayerFilter.load();
@@ -83,9 +99,9 @@ public final class ClientTeamPositions {
                 continue;
             }
 
-            double dx = other.getX() - minecraft.player.getX();
-            double dy = other.getEyeY() - minecraft.player.getEyeY();
-            double dz = other.getZ() - minecraft.player.getZ();
+            double dx = other.getX() - viewX;
+            double dy = other.getEyeY() - viewEyeY;
+            double dz = other.getZ() - viewZ;
             if (dx * dx + dy * dy + dz * dz > maxRangeSquared) {
                 continue;
             }
@@ -116,9 +132,9 @@ public final class ClientTeamPositions {
 
                 Vec3 pos = entry.getValue();
                 double approximateEyeY = pos.y + 1.0D;
-                double dx = pos.x - minecraft.player.getX();
-                double dy = approximateEyeY - minecraft.player.getEyeY();
-                double dz = pos.z - minecraft.player.getZ();
+                double dx = pos.x - viewX;
+                double dy = approximateEyeY - viewEyeY;
+                double dz = pos.z - viewZ;
                 if (dx * dx + dy * dy + dz * dz > maxRangeSquared) {
                     continue;
                 }
