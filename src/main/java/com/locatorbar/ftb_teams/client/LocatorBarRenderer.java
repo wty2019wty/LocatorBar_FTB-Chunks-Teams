@@ -4,6 +4,7 @@ import com.locatorbar.ftb_teams.LocatorBarMod;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,7 +23,10 @@ import java.util.UUID;
 /**
  * 定位条 HUD 渲染器。
  * <p>
- * 中央代表玩家正前方，左右代表左右方向；超出 ±90° 的玩家会贴在边缘并降低透明度。
+ * 中央代表当前视角正前方，左右代表左右方向；超出 ±90° 的玩家会贴在边缘并降低透明度。
+ * 方位统一以客户端主相机（{@link Camera}）的位置与朝向计算，因此第三人称和自由视角下
+ * 也能准确判别目标在屏幕上的方向；仅距离与最大显示距离仍按本地玩家实体计算，
+ * 以免第三人称相机与玩家分离时显示出的距离出现偏移。
  */
 public final class LocatorBarRenderer implements LayeredDraw.Layer {
     private static final int BAR_HEIGHT = 9;
@@ -62,8 +67,28 @@ public final class LocatorBarRenderer implements LayeredDraw.Layer {
         int top = screenHeight - 44 + ClientConfig.Y_OFFSET.get();
         int bottom = top + BAR_HEIGHT;
 
-        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
-        float viewYaw = minecraft.player.getViewYRot(partialTick);
+        // 以主相机的实际位置与朝向计算方位：玩家实体朝向只反映角色本体，
+        // 在第三人称（尤其是绕角色转视角）与自由视角（模组把相机与玩家分离）下会失真。
+        // 相机尚未初始化时回退到玩家实体视图，避免首帧出现全零相机位置。
+        Camera camera = minecraft.gameRenderer.getMainCamera();
+        float viewYaw;
+        double viewX;
+        double viewEyeY;
+        double viewZ;
+        if (camera != null && camera.isInitialized()) {
+            Vec3 cameraPosition = camera.getPosition();
+            viewYaw = camera.getYRot();
+            viewX = cameraPosition.x;
+            viewEyeY = cameraPosition.y;
+            viewZ = cameraPosition.z;
+        } else {
+            float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+            viewYaw = minecraft.player.getViewYRot(partialTick);
+            viewX = minecraft.player.getX();
+            viewEyeY = minecraft.player.getEyeY();
+            viewZ = minecraft.player.getZ();
+        }
+        // 距离与最大范围过滤仍以本地玩家实体为原点（见类注释），只改方位参考点
         double playerEyeY = minecraft.player.getEyeY();
         double playerX = minecraft.player.getX();
         double playerZ = minecraft.player.getZ();
@@ -77,6 +102,7 @@ public final class LocatorBarRenderer implements LayeredDraw.Layer {
 
         List<Marker> markers = new ArrayList<>();
         for (ClientTeamPositions.TrackedPlayer tracked : snapshot.players()) {
+            // 距离：以本地玩家实体为原点做最大范围过滤与淡出，并作为界面上显示的直线距离
             double dx = tracked.x() - playerX;
             double dy = tracked.y() - playerEyeY;
             double dz = tracked.z() - playerZ;
@@ -85,8 +111,12 @@ public final class LocatorBarRenderer implements LayeredDraw.Layer {
                 continue;
             }
 
+            // 方位：以视角（相机）位置为原点、相机朝向为基准，自由视角/第三人称下也准确
+            double viewDx = tracked.x() - viewX;
+            double viewDy = tracked.y() - viewEyeY;
+            double viewDz = tracked.z() - viewZ;
             // Minecraft 的 yaw：0 = +Z，90 = -X。目标方位角使用同样的约定。
-            float targetYaw = (float) (Math.atan2(-dx, dz) * (180.0D / Math.PI));
+            float targetYaw = (float) (Math.atan2(-viewDx, viewDz) * (180.0D / Math.PI));
             float relativeAngle = Mth.wrapDegrees(targetYaw - viewYaw);
             float angle = smoothAngle(tracked.id(), relativeAngle);
 
@@ -94,8 +124,9 @@ public final class LocatorBarRenderer implements LayeredDraw.Layer {
             float clampedAngle = Mth.clamp(angle, -90.0F, 90.0F);
             int markerCenterX = centerX + Math.round(clampedAngle / 90.0F * maxOffset);
 
-            // 相对高度：目标在上方时标记点上移，反之向下，最多偏移 2 像素
-            int yShift = Mth.clamp((int) Math.round(-dy / 24.0D), -2, 2);
+            // 相对高度：目标在上方时标记点上移，反之向下，最多偏移 2 像素；
+            // 高度差改按相机高度计算，自由视角在高处俯视时才不会出现上下误判
+            int yShift = Mth.clamp((int) Math.round(-viewDy / 24.0D), -2, 2);
             int markerCenterY = top + BAR_HEIGHT / 2 + yShift;
 
             // 箭头只表示水平方位：正前方朝上，右侧朝右，正后方朝下，左侧朝左
