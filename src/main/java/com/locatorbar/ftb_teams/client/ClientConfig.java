@@ -34,6 +34,24 @@ public final class ClientConfig {
                     "Disable to use only loaded vanilla player entities.")
             .define("useFtbChunks", true);
 
+    public static final ModConfigSpec.BooleanValue USE_VISION = BUILDER
+            .comment("是否接收浏览器直播 HUD OCR 脚本推送的坐标（视觉数据源，第三优先级）。",
+                    "Whether to accept coordinates pushed by the browser stream-HUD OCR script (vision source).",
+                    "Vanilla entities and FTB Chunks take precedence; vision positions only fill the gaps they don't cover.")
+            .define("useVision", true);
+
+    public static final ModConfigSpec.IntValue VISION_PORT = BUILDER
+            .comment("视觉数据源 HTTP 服务（NanoHTTPD）的监听端口。",
+                    "Port of the vision HTTP server (NanoHTTPD).",
+                    "The browser script POSTs to http://127.0.0.1:<port>/position. Changing it rebinds the server automatically.")
+            .defineInRange("visionPort", 25585, 1024, 65535);
+
+    public static final ModConfigSpec.IntValue VISION_TIMEOUT_SECONDS = BUILDER
+            .comment("视觉位置多久没有刷新后视为过期并丢弃。",
+                    "Seconds a vision position stays fresh without updates; stale entries are dropped.",
+                    "Entity/FTB Chunks data takes over meanwhile. Stream latency is typically 3-20 seconds.")
+            .defineInRange("visionTimeoutSeconds", 30, 5, 600);
+
     public static final ModConfigSpec.BooleanValue SHOW_NAMES = BUILDER
             .comment("是否在定位点上方显示玩家名字。", "Whether to show player names above the markers.")
             .define("showNames", true);

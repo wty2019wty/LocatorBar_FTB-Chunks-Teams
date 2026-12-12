@@ -71,9 +71,11 @@ public final class PlayerFilter {
     /**
      * 过滤界面中的一行。
      *
+     * @param source  当前被追踪到的位置来源；只存在于隐藏名单中的记录为 null
      * @param tracked true 表示该玩家当前能被定位条追踪；false 表示只存在于隐藏名单中
      */
-    public record Candidate(@Nullable UUID uuid, @Nullable String name, boolean longRange, boolean tracked) {
+    public record Candidate(@Nullable UUID uuid, @Nullable String name,
+                            @Nullable ClientTeamPositions.Source source, boolean tracked) {
         public String displayName() {
             if (name != null && !name.isBlank()) {
                 return name;
@@ -103,7 +105,7 @@ public final class PlayerFilter {
 
         for (ClientTeamPositions.TrackedPlayer player : tracked) {
             result.putIfAbsent("u:" + player.id(),
-                    new Candidate(player.id(), player.name(), player.longRange(), true));
+                    new Candidate(player.id(), player.name(), player.source(), true));
         }
 
         for (Entry entry : parseEntries()) {
@@ -111,7 +113,7 @@ public final class PlayerFilter {
                     .anyMatch(player -> entry.matches(player.id(), player.name()));
             if (!alreadyListed) {
                 result.putIfAbsent(entry.identity(),
-                        new Candidate(entry.uuid(), entry.name(), false, false));
+                        new Candidate(entry.uuid(), entry.name(), null, false));
             }
         }
 

@@ -120,7 +120,9 @@ public final class PlayerFilterList extends ContainerObjectSelectionList<PlayerF
             String key;
             if (!candidate.tracked()) {
                 key = "locatorbar_ftb_chunks_teams.filter.source.config";
-            } else if (candidate.longRange()) {
+            } else if (candidate.source() == ClientTeamPositions.Source.VISION) {
+                key = "locatorbar_ftb_chunks_teams.filter.source.vision";
+            } else if (candidate.source() == ClientTeamPositions.Source.FTB_CHUNKS) {
                 key = "locatorbar_ftb_chunks_teams.filter.source.long_range";
             } else {
                 key = "locatorbar_ftb_chunks_teams.filter.source.vanilla";

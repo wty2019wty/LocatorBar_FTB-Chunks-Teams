@@ -30,5 +30,6 @@
   "locatorbar_ftb_chunks_teams.filter.empty": "No players to manage right now",
   "locatorbar_ftb_chunks_teams.filter.source.vanilla": "Vanilla entity tracking",
   "locatorbar_ftb_chunks_teams.filter.source.long_range": "FTB Chunks long-range",
+  "locatorbar_ftb_chunks_teams.filter.source.vision": "Stream HUD vision",
   "locatorbar_ftb_chunks_teams.filter.source.config": "Filter list entry"
 }
