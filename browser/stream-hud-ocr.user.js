@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR → LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.2.0
+// @version      0.3.0
 // @description  从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）
 // @author       wty2019wty
 // @license      MIT
@@ -62,6 +62,8 @@
     binarizeThreshold: 'auto',
     /** 二值化反转：亮字深底 → 黑字白底（Tesseract 对黑字白底更稳） */
     binarizeInvert: true,
+    /** 3×3 膨胀：加粗细笔画——小数点只有一两个像素，压缩/二值化后容易丢 */
+    dilate: true,
 
     /** 备用 CDN：jsdelivr 慢时改为如 https://registry.npmmirror.com（影响主库兜底注入） */
     cdnBase: '',
@@ -114,6 +116,7 @@
     worker: null,
     workerBusy: false,
     samples: [],                   // 中值滤波缓冲
+    decimals: 0,                   // 学到的小数位数（小数点还原的全行基准）
     lastText: '',                  // 最近一次 OCR 原文
     lastParsed: null,              // 最近一次解析结果
     lastSent: null,                // 最近一次成功推送的坐标
@@ -177,7 +180,10 @@
     ctx.drawImage(video, rect.sx, rect.sy, rect.sw, rect.sh,
       0, 0, canvas.width, canvas.height);
     const doBinarize = applyBinarize === undefined ? CONFIG.binarize : applyBinarize;
-    if (doBinarize) binarize(canvas, CONFIG.binarizeThreshold);
+    if (doBinarize) {
+      binarize(canvas, CONFIG.binarizeThreshold);
+      if (CONFIG.dilate) dilate(canvas);
+    }
     return canvas;
   }
 
@@ -227,6 +233,38 @@
       }
     }
     return bestT;
+  }
+
+  /** 3×3 膨胀：把黑色笔画向外扩一圈，救回只有一两个像素的小数点与细笔画 */
+  function dilate(canvas) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const src = new Uint8ClampedArray(img.data);
+    const d = img.data;
+    const w = canvas.width;
+    const h = canvas.height;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (src[i] === 0) continue; // 已是黑色笔画
+        let hit = false;
+        for (let dy = -1; dy <= 1 && !hit; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            if (src[(ny * w + nx) * 4] === 0) {
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (hit) {
+          d[i] = d[i + 1] = d[i + 2] = 0;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
 
   /* ============================================================
@@ -318,15 +356,37 @@
       .replace(/(\d)\s*,\s*(\d)/g, '$1$2') // 千位逗号/小数逗号 → 合并
       .replace(/\s+/g, ' ');
 
-    const intOf = (m) => (m ? parseInt(m[1], 10) : null);
-    const labeled = (label) =>
-      intOf(t.match(new RegExp(label + '\\s*:?\\s*(-?\\d+(?:\\.\\d+)?)', 'i')));
+    // —— 小数点还原 ——
+    // 小数点只有一两个像素，容易被压缩/二值化吃掉。同一行里只要有一个轴读出了
+    // 小数点，就把小数位数记为整行的基准；丢了小数点的轴把末尾 d 位当小数部分
+    // 补回去（"4115" → "411.5"，"1348" → "134.8"）。
+    const labeledToken = (label) => {
+      const m = t.match(new RegExp(label + '\\s*:?\\s*(-?\\d+(?:\\.\\d+)?)', 'i'));
+      return m ? m[1] : null;
+    };
+    const decimalsOf = (s) => (s && s.indexOf('.') >= 0 ? s.split('.')[1].length : 0);
 
-    let x = labeled('x');
-    let y = labeled('y');
-    let z = labeled('z');
+    const tx = labeledToken('x');
+    const ty = labeledToken('y');
+    const tz = labeledToken('z');
+    let d = Math.max(decimalsOf(tx), decimalsOf(ty), decimalsOf(tz));
+    if (d > 0) state.decimals = d;
+    else if (state.decimals > 0) d = state.decimals;
+
+    const restore = (s) => {
+      if (!s || s.indexOf('.') >= 0 || d <= 0) return s;
+      if (s.replace('-', '').length <= d) return s; // 位数不够拆，原样保留
+      return s.slice(0, s.length - d) + '.' + s.slice(s.length - d);
+    };
+
+    // 方块级精度：向下取整（Minecraft 方块坐标惯例）
+    const toInt = (s) => (s ? Math.floor(parseFloat(s)) : null);
+
+    let x = toInt(restore(tx));
+    let y = toInt(restore(ty));
+    let z = toInt(restore(tz));
     if (x === null || y === null || z === null) {
-      const nums = (t.match(/-?\d+(?:\.\d+)?/g) || []).map((s) => parseInt(s, 10));
+      const nums = (t.match(/-?\d+(?:\.\d+)?/g) || []).map((s) => toInt(restore(s)));
       if (nums.length >= 3) {
         x = nums[0];
         y = nums[1];
@@ -444,8 +504,58 @@
       else if (act === 'toggle') setBadgeVisible(false);
     });
 
+    enableBadgeDrag();
+    restoreBadgePos();
     previewEl = badgeEl.querySelector('[data-role="preview"]');
     refreshBadge();
+  }
+
+  /** 拖拽标题栏移动浮窗；位置持久化，下次打开仍在原处 */
+  function enableBadgeDrag() {
+    const head = badgeEl.querySelector('.shocr-head');
+    head.title = '拖动可移动浮窗';
+    let dragging = false;
+    let offX = 0;
+    let offY = 0;
+
+    head.addEventListener('pointerdown', (e) => {
+      if (e.target.tagName === 'BUTTON') return; // 按钮不触发拖动
+      const r = badgeEl.getBoundingClientRect();
+      // 首次拖动：从默认的 left/bottom 定位切换为 left/top 定位
+      badgeEl.style.left = r.left + 'px';
+      badgeEl.style.top = r.top + 'px';
+      badgeEl.style.bottom = 'auto';
+      offX = e.clientX - r.left;
+      offY = e.clientY - r.top;
+      dragging = true;
+      head.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    head.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const x = clamp(e.clientX - offX, 0, Math.max(0, window.innerWidth - badgeEl.offsetWidth));
+      const y = clamp(e.clientY - offY, 0, Math.max(0, window.innerHeight - badgeEl.offsetHeight));
+      badgeEl.style.left = x + 'px';
+      badgeEl.style.top = y + 'px';
+    });
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      store.set('badgePos', {
+        x: parseFloat(badgeEl.style.left) || 0,
+        y: parseFloat(badgeEl.style.top) || 0,
+      });
+    };
+    head.addEventListener('pointerup', endDrag);
+    head.addEventListener('pointercancel', endDrag);
+  }
+
+  function restoreBadgePos() {
+    const p = store.get('badgePos', null);
+    if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return;
+    badgeEl.style.left = p.x + 'px';
+    badgeEl.style.top = p.y + 'px';
+    badgeEl.style.bottom = 'auto';
   }
 
   function setBadgeVisible(visible) {
@@ -624,7 +734,8 @@
       '#shocr-badge{position:fixed;left:8px;bottom:8px;z-index:2147483646;min-width:220px;max-width:300px;',
       'background:rgba(15,18,22,.88);color:#e8eaed;border:1px solid rgba(255,255,255,.18);border-radius:8px;',
       'padding:8px 10px;font:12px/1.55 Consolas,"Microsoft YaHei",monospace;box-shadow:0 4px 16px rgba(0,0,0,.4);}',
-      '#shocr-badge .shocr-head{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;}',
+      '#shocr-badge .shocr-head{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;',
+      'cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;}',
       '#shocr-badge .shocr-spacer{flex:1;}',
       '#shocr-badge .shocr-dot{width:8px;height:8px;border-radius:50%;background:#7CB342;flex:none;}',
       '#shocr-badge .shocr-dot.paused{background:#FDD835;}',
