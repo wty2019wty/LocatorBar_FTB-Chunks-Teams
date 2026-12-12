@@ -130,8 +130,8 @@ public final class LocatorBarRenderer implements LayeredDraw.Layer {
             if (behind) {
                 alpha = (int) (alpha * 0.55F);
             }
-            if (tracked.longRange()) {
-                // FTB Chunks 长距离位置是方块级精度，稍微降低不透明度作为提示
+            if (tracked.approximate()) {
+                // FTB Chunks / 直播视觉位置是方块级精度，稍微降低不透明度作为提示
                 alpha = (int) (alpha * 0.9F);
             }
             alpha = Mth.clamp(alpha, 55, 255);

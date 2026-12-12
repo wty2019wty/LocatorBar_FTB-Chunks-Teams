@@ -117,7 +117,7 @@ public final class ClientTeamPositions {
                     other.getX(),
                     other.getEyeY(),
                     other.getZ(),
-                    false
+                    Source.ENTITY
             ));
         }
 
@@ -155,7 +155,7 @@ public final class ClientTeamPositions {
                         pos.x,
                         approximateEyeY,
                         pos.z,
-                        true
+                        Source.FTB_CHUNKS
                 ));
             }
         }
@@ -197,7 +197,7 @@ public final class ClientTeamPositions {
                         vp.x(),
                         visionEyeY,
                         vp.z(),
-                        true
+                        Source.VISION
                 ));
                 visionUsed++;
             }
@@ -278,9 +278,25 @@ public final class ClientTeamPositions {
     }
 
     /**
-     * @param longRange true 表示该位置来自 FTB Chunks 长距离追踪或直播 HUD 视觉识别，精度为方块级
+     * 位置来源（优先级 ENTITY → FTB_CHUNKS → VISION）。
      */
-    public record TrackedPlayer(UUID id, String name, double x, double y, double z, boolean longRange) {
+    public enum Source {
+        /** 原版客户端实体追踪：实时且精确 */
+        ENTITY,
+        /** FTB Chunks 长距离追踪：方块级精度 */
+        FTB_CHUNKS,
+        /** 浏览器直播 HUD 视觉识别：方块级精度，带流延迟 */
+        VISION
+    }
+
+    /**
+     * @param source 位置来源
+     */
+    public record TrackedPlayer(UUID id, String name, double x, double y, double z, Source source) {
+        /** 是否为方块级精度的近似来源（FTB Chunks 或视觉），渲染时降透明度用 */
+        public boolean approximate() {
+            return source != Source.ENTITY;
+        }
     }
 
     public record Snapshot(List<TrackedPlayer> players, int teamColor) {
