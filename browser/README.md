@@ -1,6 +1,6 @@
-# 直播 HUD 坐标 OCR（浏览器侧，阶段一）
+# 直播 HUD 坐标 OCR（浏览器用户脚本）
 
-定位条第三数据源的**阶段一**：Tampermonkey 用户脚本。
+定位条第三数据源的浏览器侧：Tampermonkey 用户脚本。
 从队友直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，经 HTTP 实时推送给 LocatorBar 模组，
 弥补实体追踪与 FTB Chunks 都覆盖不到的玩家。
 
@@ -17,7 +17,7 @@
 
 - 两个脚本可同时安装：浮窗与标定覆盖层各自独立 id，但**同一快捷键会在两个脚本里各生效一次**；
 - **标定区域与玩家名共享**（存储键 `shocr.region` / `shocr.player`）：任一侧标定或设置玩家名，两侧通用（另一侧刷新页面后生效）；
-- 浮窗显隐状态与拖拽位置按脚本各自保存（`shocrtd.*`）；
+- 浮窗显隐状态与拖拽位置按脚本各自保存（键名 `badgeVisible` / `badgePos`；Tesseract.js 版存于 `shocr.*` 命名空间，TextDetector 版存于 `shocrtd.*`），互不影响；
 - 推送协议完全相同，payload 的 `src` 区分引擎：`stream-hud-ocr` / `stream-hud-td`，模组侧按玩家名只认最新值。
 
 ## 安装
