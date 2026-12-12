@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR → LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.1.0
+// @version      0.2.0
 // @description  从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）
 // @author       wty2019wty
 // @license      MIT
@@ -51,13 +51,17 @@
     /** OCR 语言与引擎（oem 1 = 仅 LSTM） */
     lang: 'eng',
     oem: 1,
+    /** 页面分割模式：'7' = 单行文本（坐标裁剪正好是一行），误读多时可试 '13' */
+    psm: '7',
     /** OCR 字符集：只保留数字、符号与 XYZ 标签，大幅降低误读 */
     whitelist: '0123456789.:-+ xyzXY ',
     /** 裁剪区放大倍数：HUD 小字时调大更稳 */
-    upscale: 3,
-    /** 二值化预处理：HUD 文字与背景反差大时效果好 */
+    upscale: 4,
+    /** 二值化预处理：'auto' = Otsu 自动阈值；数字（0-255）= 固定阈值 */
     binarize: true,
-    binarizeThreshold: 140,
+    binarizeThreshold: 'auto',
+    /** 二值化反转：亮字深底 → 黑字白底（Tesseract 对黑字白底更稳） */
+    binarizeInvert: true,
 
     /** 备用 CDN：jsdelivr 慢时改为如 https://registry.npmmirror.com（影响主库兜底注入） */
     cdnBase: '',
@@ -163,7 +167,7 @@
   /* ============================================================
    * 取帧与预处理：drawImage 裁剪 + 放大 + 二值化
    * ============================================================ */
-  function grabCrop(video) {
+  function grabCrop(video, applyBinarize) {
     const rect = resolveRegion(video);
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, rect.sw * CONFIG.upscale);
@@ -172,20 +176,57 @@
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(video, rect.sx, rect.sy, rect.sw, rect.sh,
       0, 0, canvas.width, canvas.height);
-    if (CONFIG.binarize) binarize(canvas, CONFIG.binarizeThreshold);
+    const doBinarize = applyBinarize === undefined ? CONFIG.binarize : applyBinarize;
+    if (doBinarize) binarize(canvas, CONFIG.binarizeThreshold);
     return canvas;
   }
 
   function binarize(canvas, threshold) {
+    const th = (threshold === 'auto' || threshold == null)
+      ? otsuThreshold(canvas)
+      : threshold;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
       const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      const v = lum >= threshold ? 255 : 0;
+      let v = lum >= th ? 255 : 0;
+      // 亮字深底 → 黑字白底
+      if (CONFIG.binarizeInvert) v = 255 - v;
       d[i] = d[i + 1] = d[i + 2] = v;
     }
     ctx.putImageData(img, 0, 0);
+  }
+
+  /** Otsu 自动阈值：类间方差最大处取前景/背景分界，适配不同直播流与光照 */
+  function otsuThreshold(canvas) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const d = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    const n = canvas.width * canvas.height;
+    const hist = new Array(256).fill(0);
+    for (let i = 0; i < d.length; i += 4) {
+      hist[Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2])]++;
+    }
+    let total = 0;
+    for (let t = 0; t < 256; t++) total += t * hist[t];
+    let sumB = 0;
+    let wB = 0;
+    let bestVar = -1;
+    let bestT = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (wB === 0) continue;
+      const wF = n - wB;
+      if (wF === 0) break;
+      sumB += t * hist[t];
+      const diff = sumB / wB - (total - sumB) / wF;
+      const variance = wB * wF * diff * diff;
+      if (variance > bestVar) {
+        bestVar = variance;
+        bestT = t;
+      }
+    }
+    return bestT;
   }
 
   /* ============================================================
@@ -250,10 +291,18 @@
         }
       },
     });
-    await worker.setParameters({
+    const params = {
       tessedit_char_whitelist: CONFIG.whitelist,
       preserve_interword_spaces: '1',
-    });
+    };
+    try {
+      await worker.setParameters(Object.assign({}, params, {
+        tessedit_pageseg_mode: CONFIG.psm,
+      }));
+    } catch (err) {
+      // 个别版本不接受 pageseg 参数 → 退回基础参数
+      await worker.setParameters(params);
+    }
     return worker;
   }
 
@@ -452,7 +501,8 @@
       post.textContent = '推送：✓ ' + playerName() + ' · ' + ago + 's 前';
       post.className = 'shocr-line ok';
     } else {
-      post.textContent = '推送：✗ ' + state.lastError;
+      const hint = /failed to fetch/i.test(state.lastError) ? '（模组服务未启动？）' : '';
+      post.textContent = '推送：✗ ' + state.lastError + hint;
       post.className = 'shocr-line bad';
     }
 
@@ -678,13 +728,31 @@
    * ============================================================ */
   let ticking = false;
 
-  async function recognizeOnce(worker, crop) {
+  async function recognizeText(worker, canvas) {
+    const result = await worker.recognize(canvas);
+    return ((result.data && result.data.text) || '').trim();
+  }
+
+  async function recognizeOnce(worker, video) {
     if (state.workerBusy) return;
     state.workerBusy = true;
     try {
-      const result = await worker.recognize(crop);
-      state.lastText = ((result.data && result.data.text) || '').trim();
-      const parsed = parseCoords(state.lastText);
+      const crop = grabCrop(video, true);
+      state.lastCrop = crop;
+      let text = await recognizeText(worker, crop);
+      let parsed = parseCoords(text);
+      if (!parsed) {
+        // 二值化版没解析出 → 灰度回退重试（二值化有时会破坏细笔画）
+        const gray = grabCrop(video, false);
+        const text2 = await recognizeText(worker, gray);
+        const parsed2 = parseCoords(text2);
+        if (parsed2) {
+          state.lastCrop = gray;
+          text = text2;
+          parsed = parsed2;
+        }
+      }
+      state.lastText = text;
       state.lastParsed = parsed;
       if (parsed) {
         const med = medianFilter(parsed);
@@ -709,10 +777,8 @@
         refreshBadge();
         return;
       }
-      const crop = grabCrop(v);
-      state.lastCrop = crop;
       const worker = await ensureWorker();
-      if (worker) await recognizeOnce(worker, crop);
+      if (worker) await recognizeOnce(worker, v);
       refreshBadge();
     } catch (err) {
       log('tick 异常:', err);

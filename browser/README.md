@@ -48,9 +48,11 @@
 | `medianWindow` | `3` | 中值滤波窗口，防单帧 OCR 误读 |
 | `minY` / `maxY` / `maxAbs` | `-64` / `320` / `3000000` | 坐标合理性校验，超出视为误读 |
 | `lang` / `oem` | `eng` / `1` | Tesseract 语言与引擎（仅 LSTM） |
+| `psm` | `'7'` | 页面分割模式：7 = 单行文本（坐标裁剪正好是一行） |
 | `whitelist` | 数字 + 符号 + XYZ | OCR 字符集，收窄可显著降误读 |
-| `upscale` | `3` | 裁剪区放大倍数，HUD 小字时调大 |
-| `binarize` / `binarizeThreshold` | `true` / `140` | 二值化预处理开关与阈值 |
+| `upscale` | `4` | 裁剪区放大倍数，HUD 小字时调大 |
+| `binarize` / `binarizeThreshold` | `true` / `'auto'` | 二值化开关；阈值 `auto` = Otsu 自动，也可填 0-255 固定值 |
+| `binarizeInvert` | `true` | 亮字深底反转为黑字白底 |
 | `cdnBase` | 空 | jsdelivr 慢时换镜像（如 `https://registry.npmmirror.com`） |
 
 ## 推送协议（阶段二模组侧实现）
@@ -76,7 +78,9 @@
 
 - **jsdelivr / unpkg 加载慢或失败**：设置 `CONFIG.cdnBase` 为可用镜像；
 - **后台标签页 OCR 变慢**：Chrome 对隐藏标签页节流定时器，把直播窗保持可见即可；
-- **误读多**：调大 `upscale`、调整 `binarizeThreshold`、收窄 `whitelist`；中值滤波已能抗单帧误读；
+- **误读多**（如 `103.0` 读成 `1838`）：默认 Otsu 自动阈值 + 黑字白底反转 + PSM 单行模式已覆盖多数情况；
+  还可调大 `upscale`、把 `binarizeThreshold` 改回固定值、收窄 `whitelist`。
+  二值化版解析失败时会自动用灰度图回退重试；3 帧中值滤波抗单帧误读；
 - **千位逗号**：`1,234` 这类已自动合并；用逗号分隔三个坐标的 HUD 也能解析；
 - **换直播房间 / SPA 跳转**：视频元素会自动重新定位，区域与玩家名已持久化，无需重新标定；
 - **推送一直失败**：阶段二模组服务未启动属正常现象；浮窗会显示失败原因并按 1s→30s 指数退避重试。
