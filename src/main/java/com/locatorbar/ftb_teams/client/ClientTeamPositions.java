@@ -12,8 +12,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -24,7 +27,9 @@ import java.util.UUID;
  * 数据来源（按优先级）：
  * <ol>
  *     <li>原版客户端已经加载的玩家实体 —— 位置实时且精确，但只在服务端实体追踪范围内；</li>
- *     <li>FTB Chunks 客户端长距离追踪数据 —— 可以覆盖更远距离，但坐标是方块级精度。</li>
+ *     <li>FTB Chunks 客户端长距离追踪数据 —— 可以覆盖更远距离，但坐标是方块级精度；</li>
+ *     <li>浏览器直播 HUD 视觉位置（{@link VisionPositions}）—— 经 HTTP 接收，方块级精度，
+ *     只补前两者都覆盖不到的玩家。</li>
  * </ol>
  * 队伍过滤使用 FTB Teams 客户端已经同步的 {@link ClientTeamManager}。
  * 最大距离过滤以当前视角（主相机 {@link Camera}）为原点，与渲染时的方位、距离计算保持一致，
@@ -155,6 +160,49 @@ public final class ClientTeamPositions {
             }
         }
 
+        // 3) 直播 HUD 视觉位置：优先级最低，只补实体/FTB Chunks 都没找到的玩家
+        Collection<VisionPositions.Entry> visionEntries = VisionPositions.current();
+        int visionUsed = 0;
+        if (!visionEntries.isEmpty()) {
+            // 名字 → UUID 索引每 tick 建一次（FTB Teams 登录时已同步所有已知玩家）
+            Map<String, UUID> nameIndex = new HashMap<>();
+            for (KnownClientPlayer known : manager.knownClientPlayers()) {
+                if (known.name() != null && !known.name().isBlank()) {
+                    nameIndex.putIfAbsent(known.name().toLowerCase(Locale.ROOT), known.id());
+                }
+            }
+            for (VisionPositions.Entry vp : visionEntries) {
+                UUID playerId = nameIndex.get(vp.player().toLowerCase(Locale.ROOT));
+                if (playerId == null
+                        || playerId.equals(minecraft.player.getUUID())
+                        || found.containsKey(playerId)) {
+                    continue;
+                }
+                if (onlySameTeam && !isSameTeam(manager, playerId, selfTeamId, teamMembers)) {
+                    continue;
+                }
+
+                // 方块级精度：与 FTB Chunks 相同的视高近似
+                double visionEyeY = vp.y() + 1.0D;
+                double dx = vp.x() - viewX;
+                double dy = visionEyeY - viewEyeY;
+                double dz = vp.z() - viewZ;
+                if (dx * dx + dy * dy + dz * dz > maxRangeSquared) {
+                    continue;
+                }
+
+                found.put(playerId, new TrackedPlayer(
+                        playerId,
+                        vp.player(),
+                        vp.x(),
+                        visionEyeY,
+                        vp.z(),
+                        true
+                ));
+                visionUsed++;
+            }
+        }
+
         List<TrackedPlayer> allCandidates = List.copyOf(found.values());
         candidates = allCandidates;
         players = allCandidates.stream()
@@ -163,12 +211,15 @@ public final class ClientTeamPositions {
         teamColor = color;
         SmoothAngles.retain(found.keySet());
 
-        debug("selfTeam={}, selfTeamId={}, teamMembers={}, levelPlayers={}, ftbChunksPositions={}, maxRange={}, candidates={}, hidden={}, visible={}",
+        debug("selfTeam={}, selfTeamId={}, teamMembers={}, levelPlayers={}, ftbChunksPositions={}, "
+                        + "visionPositions={}, visionUsed={}, maxRange={}, candidates={}, hidden={}, visible={}",
                 selfTeam == null ? "none" : selfTeam.getId(),
                 selfTeamId,
                 teamMembers.size(),
                 minecraft.level.players().size(),
                 ftbChunksPositions,
+                visionEntries.size(),
+                visionUsed,
                 configuredRange <= 0.0D ? "unlimited" : configuredRange,
                 allCandidates.size(),
                 allCandidates.size() - players.size(),
@@ -227,7 +278,7 @@ public final class ClientTeamPositions {
     }
 
     /**
-     * @param longRange true 表示该位置来自 FTB Chunks 长距离追踪，精度为方块级
+     * @param longRange true 表示该位置来自 FTB Chunks 长距离追踪或直播 HUD 视觉识别，精度为方块级
      */
     public record TrackedPlayer(UUID id, String name, double x, double y, double z, boolean longRange) {
     }

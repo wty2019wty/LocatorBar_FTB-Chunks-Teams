@@ -31,6 +31,7 @@ public final class LocatorBarClient {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
+        VisionPositions.sync();
         ClientTeamPositions.update();
 
         Minecraft minecraft = Minecraft.getInstance();
