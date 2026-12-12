@@ -1,5 +1,7 @@
 # 直播 HUD 坐标 OCR（浏览器用户脚本）
 
+![](./img/3.png)
+
 定位条第三数据源的浏览器侧：Tampermonkey 用户脚本。
 从队友直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，经 HTTP 实时推送给 LocatorBar 模组，
 弥补实体追踪与 FTB Chunks 都覆盖不到的玩家。
