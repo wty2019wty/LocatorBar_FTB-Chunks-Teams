@@ -7,7 +7,6 @@
 // @author       wty2019wty
 // @license      MIT
 // @match        *://live.bilibili.com/*
-// @match        *://*.bilibili.com/*
 // @match        *://www.twitch.tv/*
 // @match        *://localhost/*
 // @match        *://127.0.0.1/*
