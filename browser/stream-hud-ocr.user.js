@@ -6,6 +6,8 @@
 // @description  从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）
 // @author       wty2019wty
 // @license      MIT
+// @updateURL    https://9981000.xyz/LocatorBar_FTB-Chunks-Teams/browser/stream-hud-ocr.user.js
+// @downloadURL  https://9981000.xyz/LocatorBar_FTB-Chunks-Teams/browser/stream-hud-ocr.user.js
 // @match        *://live.bilibili.com/*
 // @match        *://www.twitch.tv/*
 // @match        *://localhost/*
