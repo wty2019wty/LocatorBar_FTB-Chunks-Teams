@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR (TextDetector) → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR（Chrome 原生 TextDetector）→ LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.1.0
+// @version      0.1.1
 // @description  Shape Detection API 版：用 Chrome/Edge 原生 TextDetector 从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）。与 Tesseract.js 版同协议、同解析器，可并存对比。
 // @author       wty2019wty
 // @license      MIT
@@ -361,17 +361,36 @@
 
   /* ============================================================
    * 坐标解析：与 Tesseract.js 版逐字一致
-   * 带标签优先（X: 123 Y: 64 Z: -456），否则取前三个有符号整数
+   * 带标签优先（X: 123 Y: 64 Z: -456），否则取有符号整数。
+   * 逗号有两种读法：坐标分隔符（"位置:-727,65,704"）或千位/小数逗号
+   * （"1,234"、"411,5"）。无 X/Y/Z 标签时先按分隔符读，有标签时先按
+   * 合并读（千位逗号更可能藏在数字内部），两种读法互为兜底。
+   * 数字序列用滑动窗口找连续三元组：OCR 把标签误读成数字（如"位置"
+   * →"18"、":"→"-"）时，第一组不合法就顺延，直到通过范围校验。
    * ============================================================ */
   function parseCoords(raw) {
     if (!raw) return null;
-    const t = raw
+    const norm = raw
       .replace(/[，、；;]/g, ' ')
       .replace(/：/g, ':')
-      .replace(/[–—~]/g, '-')
-      .replace(/(\d)\s*,\s*(\d)/g, '$1$2') // 千位逗号/小数逗号 → 合并
-      .replace(/\s+/g, ' ');
+      .replace(/[–—~]/g, '-');
 
+    const merged = norm.replace(/(\d)\s*,\s*(\d)/g, '$1$2').replace(/\s+/g, ' ');
+    const separated = norm.replace(/,/g, ' ').replace(/\s+/g, ' ');
+
+    const hasLabel = ['x', 'y', 'z'].some((label) =>
+      new RegExp(label + '\\s*:?\\s*-?\\d', 'i').test(norm));
+
+    const order = hasLabel ? [merged, separated] : [separated, merged];
+    for (const t of order) {
+      const parsed = parseOne(t);
+      if (parsed) return parsed;
+    }
+    return null;
+  }
+
+  /** 对单一读法做解析：标签优先 → 小数点还原 → 滑动窗口取合法三元组 */
+  function parseOne(t) {
     // —— 小数点还原 ——
     // 小数点只有一两个像素，容易被压缩/二值化吃掉。同一行里只要有一个轴读出了
     // 小数点，就把小数位数记为整行的基准；丢了小数点的轴把末尾 d 位当小数部分
@@ -386,6 +405,11 @@
     const ty = labeledToken('y');
     const tz = labeledToken('z');
     let d = Math.max(decimalsOf(tx), decimalsOf(ty), decimalsOf(tz));
+    if (d === 0) {
+      // 无标签行：行内任一数字带小数点也作为整行基准（"4115 64.8 -70.4" → 411.5）
+      const anyDot = t.match(/\d+\.\d+/);
+      if (anyDot) d = decimalsOf(anyDot[0]);
+    }
     if (d > 0) state.decimals = d;
     else if (state.decimals > 0) d = state.decimals;
 
@@ -398,21 +422,24 @@
     // 方块级精度：向下取整（Minecraft 方块坐标惯例）
     const toInt = (s) => (s ? Math.floor(parseFloat(s)) : null);
 
+    // 合理性校验：Y 轴范围与水平坐标绝对值上限
+    const valid = (c) => Math.abs(c.x) <= CONFIG.maxAbs && Math.abs(c.z) <= CONFIG.maxAbs &&
+      c.y >= CONFIG.minY && c.y <= CONFIG.maxY;
+
     let x = toInt(restore(tx));
     let y = toInt(restore(ty));
     let z = toInt(restore(tz));
-    if (x === null || y === null || z === null) {
-      const nums = (t.match(/-?\d+(?:\.\d+)?/g) || []).map((s) => toInt(restore(s)));
-      if (nums.length >= 3) {
-        x = nums[0];
-        y = nums[1];
-        z = nums[2];
-      }
+    if (x !== null && y !== null && z !== null) {
+      const labeled = { x: x, y: y, z: z };
+      return valid(labeled) ? labeled : null;
     }
-    if (x === null || y === null || z === null) return null;
-    if (Math.abs(x) > CONFIG.maxAbs || Math.abs(z) > CONFIG.maxAbs) return null;
-    if (y < CONFIG.minY || y > CONFIG.maxY) return null;
-    return { x, y, z };
+
+    const nums = (t.match(/-?\d+(?:\.\d+)?/g) || []).map((s) => toInt(restore(s)));
+    for (let i = 0; i + 2 < nums.length; i++) {
+      const cand = { x: nums[i], y: nums[i + 1], z: nums[i + 2] };
+      if (valid(cand)) return cand;
+    }
+    return null;
   }
 
   /* ============================================================
