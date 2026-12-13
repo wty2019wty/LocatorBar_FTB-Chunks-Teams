@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR (TextDetector) → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR（Chrome 原生 TextDetector）→ LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.1.1
+// @version      0.1.2
 // @description  Shape Detection API 版：用 Chrome/Edge 原生 TextDetector 从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）。与 Tesseract.js 版同协议、同解析器，可并存对比。
 // @author       wty2019wty
 // @license      MIT
@@ -119,7 +119,6 @@
     paused: false,
     calibrating: false,
     samples: [],                   // 中值滤波缓冲
-    decimals: 0,                   // 学到的小数位数（小数点还原的全行基准）
     lastText: '',                  // 最近一次 OCR 原文（检测框按位置拼接）
     lastBoxes: 0,                  // 最近一次检测到的文本框数量
     lastDetectMs: 0,               // 最近一次 detect() 耗时（毫秒）
@@ -410,8 +409,8 @@
       const anyDot = t.match(/\d+\.\d+/);
       if (anyDot) d = decimalsOf(anyDot[0]);
     }
-    if (d > 0) state.decimals = d;
-    else if (state.decimals > 0) d = state.decimals;
+    // 基准只看当前行、不跨行记忆：一次误读的小数点（如逗号被读成"."）
+    // 不该把之后的整数坐标一直带偏（"-133" → "-13.3" → -14）。
 
     const restore = (s) => {
       if (!s || s.indexOf('.') >= 0 || d <= 0) return s;

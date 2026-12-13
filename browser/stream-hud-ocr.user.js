@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR → LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.3.1
+// @version      0.3.2
 // @description  从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）
 // @author       wty2019wty
 // @license      MIT
@@ -117,7 +117,6 @@
     worker: null,
     workerBusy: false,
     samples: [],                   // 中值滤波缓冲
-    decimals: 0,                   // 学到的小数位数（小数点还原的全行基准）
     lastText: '',                  // 最近一次 OCR 原文
     lastParsed: null,              // 最近一次解析结果
     lastSent: null,                // 最近一次成功推送的坐标
@@ -395,8 +394,8 @@
       const anyDot = t.match(/\d+\.\d+/);
       if (anyDot) d = decimalsOf(anyDot[0]);
     }
-    if (d > 0) state.decimals = d;
-    else if (state.decimals > 0) d = state.decimals;
+    // 基准只看当前行、不跨行记忆：一次误读的小数点（如逗号被读成"."）
+    // 不该把之后的整数坐标一直带偏（"-133" → "-13.3" → -14）。
 
     const restore = (s) => {
       if (!s || s.indexOf('.') >= 0 || d <= 0) return s;
