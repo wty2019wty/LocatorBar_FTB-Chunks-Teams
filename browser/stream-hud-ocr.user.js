@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR → LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.3.2
+// @version      1.0.0
 // @description  从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）
 // @author       wty2019wty
 // @license      MIT

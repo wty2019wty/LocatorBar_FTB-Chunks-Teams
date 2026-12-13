@@ -2,7 +2,7 @@
 // @name         Stream HUD OCR (TextDetector) → LocatorBar
 // @name:zh-CN   直播 HUD 坐标 OCR（Chrome 原生 TextDetector）→ LocatorBar 定位条
 // @namespace    com.locatorbar.ftb_teams
-// @version      0.1.2
+// @version      1.0.0
 // @description  Shape Detection API 版：用 Chrome/Edge 原生 TextDetector 从直播画面的 HUD 坐标文字里 OCR 出 X/Y/Z，实时推送给 LocatorBar 模组（定位条第三数据源）。与 Tesseract.js 版同协议、同解析器，可并存对比。
 // @author       wty2019wty
 // @license      MIT
