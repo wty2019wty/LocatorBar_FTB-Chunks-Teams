@@ -13,6 +13,9 @@
 | `stream-hud-ocr.user.js` | Tesseract.js（WASM） | 跨浏览器、字符白名单、可调参数多 |
 | `stream-hud-ocr-textdetector.user.js` | Chrome 原生 TextDetector（Shape Detection API） | 零下载、速度快、仅 Chromium |
 
+> **用哪个**：优先用 `stream-hud-ocr-textdetector.user.js`——实测识别效果好，且零下载、速度快、不碰 CDN；
+> 非 Chromium 浏览器，或误读多 / 背景杂乱的流，再用 `stream-hud-ocr.user.js`（Tesseract.js 版）兜底。
+
 模组侧接收端（NanoHTTPD + `VisionPositions`）已随阶段二实现；模组未启动或 `useVision` 关闭时，脚本推送失败属正常现象，可先行独立运行与调试。
 
 ## 两版并存与共享数据
@@ -25,7 +28,7 @@
 ## 安装
 
 1. 安装 Tampermonkey（或 Violentmonkey）；
-2. 把 `stream-hud-ocr.user.js` 和/或 `stream-hud-ocr-textdetector.user.js` 拖入浏览器窗口，或在 Tampermonkey 面板「添加新脚本」中粘贴保存；
+2. 把 `stream-hud-ocr-textdetector.user.js`（推荐）和/或 `stream-hud-ocr.user.js` 拖入浏览器窗口，或在 Tampermonkey 面板「添加新脚本」中粘贴保存；
 3. 打开直播页面（B 站直播 / Twitch 等，见脚本头部 `@match`，可自行增删）。
 
 ## 使用步骤
@@ -85,7 +88,8 @@
 | 可调性 | 参数多（psm / oem / 白名单 / 阈值 / 膨胀） | 参数少，人工干预空间小 |
 | 适用场景 | 误读多、非 Chromium 浏览器、背景杂乱的流 | 日常首选：快、零依赖、不碰 CDN |
 
-**选型建议**：先开 TextDetector 版；误读多或背景杂乱再切到/并开 Tesseract.js 版并打开其二值化预处理。
+**选型建议**：TextDetector 版实测效果好（零下载、速度快、杂讯少），**优先启用**；
+误读多、背景杂乱或非 Chromium 浏览器时，再切到/并开 Tesseract.js 版并打开其二值化预处理。
 两版共享同一标定区域，切换零成本。
 
 ## 推送协议（模组侧已实现）
@@ -101,6 +105,10 @@
 回退实体 / FTB Chunks 数据。端口在模组配置 `visionPort` 中修改。
 两个引擎脚本协议相同，`src` 字段（`stream-hud-ocr` / `stream-hud-td`）仅用于调试区分——
 开启模组 `debug` 配置后，日志会显示坐标来自哪个引擎。
+
+> **维度说明**：payload 不含维度字段——脚本不方便从直播画面判断主播所在维度，
+> 模组侧也不做维度过滤，坐标会原样应用。若这条流对应的玩家在你的其他维度（如下界），
+> 定位条仍会显示该圆点，但方位与距离按你当前维度的坐标系解读，可能有偏差。
 
 ## 工作流程
 
@@ -131,9 +139,3 @@
 - **TextDetector 版浮窗显示「浏览器不支持」**：老版本 Chrome/Edge 或 Firefox/Safari 没有 Shape Detection API，用 Tesseract.js 版即可；
 - **TextDetector 版检出框但没有文字**：部分平台只回包围盒不回识别字符，浮窗会显示「检出 N 框但无文字」，切 Tesseract.js 版。
 
-## 路线图
-
-- [x] 阶段一：浏览器脚本（本目录）
-- [x] 阶段二：模组接入 —— `VisionPositions`（NanoHTTPD，vendored 单文件）+ `ClientTeamPositions` 第三数据源
-      + `ClientConfig` 配置项（`useVision` / `visionPort` / `visionTimeoutSeconds`）
-- [ ] 阶段三：联调打磨 —— 多流绑定、超时回退实测、识别精度调优

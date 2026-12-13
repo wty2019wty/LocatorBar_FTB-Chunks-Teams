@@ -29,6 +29,7 @@ FTB Teams 只同步队伍关系，不同步玩家坐标。因此本模组使用�
    - 安装 FTB Chunks 后，其服务端会把同队/盟友玩家的方块坐标同步到客户端；
    - 可以显示超出原版实体追踪范围的队友；
    - 坐标是方块级精度，且受 FTB Chunks 的 `location_mode` 等配置影响；
+   - 只覆盖**与你同一维度**的玩家：其服务端按维度遍历推送，位置包不含维度字段，客户端追踪器在切换维度时整体清空；
    - 通过反射读取 `FTBChunksClient.INSTANCE.longRangePlayerTracker`，FTB Chunks 不存在或字段变化时自动降级。
 
 3. **FTB Teams 客户端队伍数据**
@@ -40,7 +41,8 @@ FTB Teams 只同步队伍关系，不同步玩家坐标。因此本模组使用�
    - 浏览器用户脚本从队友直播画面的 HUD 里 OCR 出坐标文字，POST 到本客户端内置的 NanoHTTPD 服务；
    - 第三优先级：只补原版实体与 FTB Chunks 都覆盖不到的玩家；
    - 坐标为方块级，带超时回退（默认 30 秒未刷新即丢弃）；
-   - 脚本本体与使用说明见 [browser/README.md](browser/README.md)。
+   - 坐标**不携带维度信息**（脚本不方便从直播画面获取维度），会原样应用，详见「限制」一节；
+   - 脚本本体与使用说明见 [browser/README.md](browser/README.md)（两个引擎版本，优先推荐 TextDetector 版）。
 
 ## 功能
 
@@ -119,6 +121,8 @@ FTB Teams 只同步队伍关系，不同步玩家坐标。因此本模组使用�
 定位条的第三数据源（实验性）：浏览器用户脚本从队友**直播画面的 HUD** 里 OCR 出坐标文字，
 经 HTTP 实时推送给客户端，弥补实体追踪与 FTB Chunks 都覆盖不到的玩家。
 模组侧接收端（NanoHTTPD + `VisionPositions`）已实现；
+浏览器侧提供两个引擎脚本，**优先推荐 TextDetector 版**（Chromium 原生，零下载、速度快、实测效果好），
+Tesseract.js 版用于非 Chromium 浏览器或误读多的流兜底；
 脚本本体与使用说明见 [browser/](browser/)。
 
 ## 构建
@@ -151,7 +155,8 @@ build/libs/locatorbar_ftb_chunks_teams-*.jar
    - 遍历 `Minecraft.getInstance().level.players()` 获取已加载玩家实体位置；
    - 如果启用 FTB Chunks 集成，读取其客户端长距离追踪位置作为补充；
    - 如果启用视觉数据源，读取浏览器脚本推送的坐标（第三优先级兜底）；
-   - 默认不再按距离过滤，按队伍和当前维度过滤后，再应用玩家隐藏名单。
+   - 默认不再按距离过滤，应用队伍过滤与玩家隐藏名单后即为可见集合。
+     原版实体与 FTB Chunks 两路数据天然只覆盖当前维度；视觉坐标不带维度信息，会原样应用。
 2. 在 `RegisterGuiLayersEvent` 注册的 HUD 层中绘制定位条。
 3. 视觉数据源由 `VisionPositions.sync()` 维护：NanoHTTPD 服务随配置启停、端口变化自动重绑、绑定失败每 10 秒重试。
 4. 不做任何服务端同步，因此不需要服务端安装，也不会增加服务端网络负担。
@@ -162,7 +167,11 @@ build/libs/locatorbar_ftb_chunks_teams-*.jar
 - **有 FTB Chunks 时**，位置更新是方块级且仅在目标移动一定距离后刷新，因此圆点可能有轻微跳动（已做角度平滑）。
 - FTB Chunks 的长距离追踪是否包含某名玩家，取决于其 `location_mode`、队伍/盟友关系和服务器配置。
 - 视觉数据源受直播延迟与 OCR 质量影响，位置落后流边缘几秒；断流后超时自动回退前两路来源。
-- 跨维度玩家不会显示。
+- **维度覆盖**：原版实体与 FTB Chunks 两路来源都只覆盖**当前维度**，跨维度的队友不会显示——
+  FTB Chunks 服务端按维度遍历推送位置，位置包（`SendPlayerPositionPacket`）不含维度字段，
+  且客户端追踪器在切换维度时整体清空、由服务端针对新维度重新推送。
+- 视觉数据源是唯一的例外：脚本不方便从直播画面获取维度，坐标**不带维度信息**、会原样应用。
+  若队友直播画面在别的维度（如下界），OCR 出的坐标会被当作你当前维度的坐标，方位与距离可能偏差。
 
 ## 许可
 
