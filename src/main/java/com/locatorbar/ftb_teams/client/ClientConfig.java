@@ -52,6 +52,12 @@ public final class ClientConfig {
                     "Entity/FTB Chunks data takes over meanwhile. Stream latency is typically 3-20 seconds.")
             .defineInRange("visionTimeoutSeconds", 30, 5, 600);
 
+    public static final ModConfigSpec.BooleanValue LOG_VISION_POSITIONS = BUILDER
+            .comment("是否在日志中记录每条收到的视觉位置。浏览器脚本约每秒推送一次，开启后会持续刷屏，仅建议调试 OCR 时开启。",
+                    "Whether to log every received vision position. The browser script pushes about once per second,",
+                    "so enabling this floods the log; only turn it on while debugging OCR coordinates.")
+            .define("logVisionPositions", false);
+
     public static final ModConfigSpec.BooleanValue SHOW_NAMES = BUILDER
             .comment("是否在定位点上方显示玩家名字。", "Whether to show player names above the markers.")
             .define("showNames", true);

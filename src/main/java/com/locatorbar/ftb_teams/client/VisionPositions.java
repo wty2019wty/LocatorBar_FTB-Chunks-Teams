@@ -198,7 +198,7 @@ public final class VisionPositions {
 
             ENTRIES.put(player.toLowerCase(Locale.ROOT),
                     new Entry(player, x, y, z, System.currentTimeMillis(), src));
-            if (ClientConfig.DEBUG.get()) {
+            if (ClientConfig.LOG_VISION_POSITIONS.get()) {
                 LocatorBarMod.LOGGER.info("[LocatorBar] 收到视觉位置：{} ({}, {}, {}) src={}",
                         player, x, y, z, src);
             }

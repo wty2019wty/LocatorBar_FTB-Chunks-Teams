@@ -11,6 +11,7 @@
   "locatorbar_ftb_chunks_teams.configuration.useVision": "Use Stream HUD Vision Positions",
   "locatorbar_ftb_chunks_teams.configuration.visionPort": "Vision Data Source Port",
   "locatorbar_ftb_chunks_teams.configuration.visionTimeoutSeconds": "Vision Position Timeout (seconds)",
+  "locatorbar_ftb_chunks_teams.configuration.logVisionPositions": "Log Every Vision Position",
   "locatorbar_ftb_chunks_teams.configuration.showNames": "Show Names",
   "locatorbar_ftb_chunks_teams.configuration.showDistance": "Show Distance",
   "locatorbar_ftb_chunks_teams.distance": "%s m",

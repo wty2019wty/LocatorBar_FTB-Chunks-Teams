@@ -90,12 +90,13 @@ FTB Teams 只同步队伍关系，不同步玩家坐标。因此本模组使用�
 | `useVision` | `true` | 是否接收浏览器直播 HUD OCR 脚本推送的坐标（视觉数据源）。 |
 | `visionPort` | `25585` | 视觉 HTTP 服务（NanoHTTPD）端口，浏览器脚本 POST 到 `http://127.0.0.1:<port>/position`。 |
 | `visionTimeoutSeconds` | `30` | 视觉位置多久未刷新视为过期；过期丢弃，回退前两路数据源。 |
+| `logVisionPositions` | `false` | 记录每条收到的视觉位置。脚本约每秒推送一次，开启后会持续刷屏，仅调试 OCR 时开启。 |
 | `showNames` | `true` | 是否在圆点上方显示玩家名字。 |
 | `showDistance` | `true` | 是否在名字上方显示直线相对距离。 |
 | `barWidth` | `182` | 定位条宽度，单位 GUI 像素。 |
 | `yOffset` | `0` | 垂直偏移，正数向下、负数向上。 |
 | `scale` | `1.0` | 整体缩放比例。 |
-| `debug` | `false` | 输出调试日志：队伍成员数、各数据源位置数、可见玩家数、视觉坐标来自哪个 OCR 引擎等。 |
+| `debug` | `false` | 输出调试日志：队伍成员数、各数据源位置数、可见玩家数等（视觉位置逐条日志由 `logVisionPositions` 单独控制）。 |
 | `hiddenPlayers` | 空列表 | 被隐藏的玩家。每项支持玩家名、UUID，或 UUID&#124;玩家名 格式。 |
 
 也可以直接在游戏内通过 **模组列表 → LocatorBar_FTB-Chunks-Teams → 配置** 修改。
